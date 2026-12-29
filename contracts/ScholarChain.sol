@@ -45,9 +45,8 @@ contract ScholarChain {
         bool exists;
     }
 
+    /// @dev Nama, NIM, dan prodi sengaja tidak disimpan karena blockchain terbuka untuk publik.
     struct StudentIdentity {
-        string nim;
-        string program;
         address verifiedBy;
         uint256 verifiedAt;
         bool verified;
@@ -66,6 +65,13 @@ contract ScholarChain {
         bool exists;
     }
 
+    struct Verification {
+        address verifier;       // Penyelenggara yang memeriksa
+        bytes32 checkedHash;    // Hash dokumen yang diperiksa
+        VerificationStatus result;
+        uint256 verifiedAt;
+    }
+
     // -------------------------------------------------------------------------
     // Custom Errors
     // -------------------------------------------------------------------------
@@ -73,7 +79,8 @@ contract ScholarChain {
     error OnlyAdmin();
     error OnlyActiveIssuer();
     error OnlyActiveCampus();
-    error OnlyCredentialIssuerOrAdmin();
+    error OnlyActiveOrganizer();
+    error OnlyCredentialIssuer();
     error OnlyCredentialOwner();
     error InvalidAddress();
     error EmptyInput();
@@ -83,6 +90,11 @@ contract ScholarChain {
     error CampusOnlyDataType();
     error CredentialAlreadyRevoked();
     error StudentNotVerified();
+    error StudentAlreadyVerified();
+    error HashAlreadyRegistered();
+    error InvalidExpiry();
+    error AccessNotActive();
+    error AccessDenied();
 
     // -------------------------------------------------------------------------
     // State Variables
@@ -102,8 +114,13 @@ contract ScholarChain {
     mapping(address => string[]) private studentCredentialIds;
     mapping(address => string[]) private issuerCredentialIds;
 
-    /// @dev credentialId => viewerWallet => granted
-    mapping(string => mapping(address => bool)) private accessPermissions;
+    /// @dev Satu hash dokumen hanya boleh didaftarkan sekali
+    mapping(bytes32 => bool) public hashRegistered;
+
+    /// @dev credentialId => viewerWallet => batas waktu izin (0 = tidak ada izin)
+    mapping(string => mapping(address => uint256)) private accessExpiry;
+
+    mapping(string => Verification[]) private verifications;
 
     // -------------------------------------------------------------------------
     // Events
@@ -114,7 +131,7 @@ contract ScholarChain {
     event IssuerStatusUpdated(address indexed wallet, bool active);
     event DataTypeAdded(bytes32 indexed dataTypeId, string name, bool campusOnly);
     event DataTypeStatusUpdated(bytes32 indexed dataTypeId, bool active);
-    event StudentVerified(address indexed student, address indexed campus, string nim, string program);
+    event StudentVerified(address indexed student, address indexed campus);
     event StudentVerificationRevoked(address indexed student, address indexed revokedBy);
     event CredentialIssued(
         string indexed credentialId,
@@ -124,7 +141,14 @@ contract ScholarChain {
         bytes32 documentHash
     );
     event CredentialRevoked(string indexed credentialId, address indexed revokedBy, string note);
-    event AccessUpdated(string indexed credentialId, address indexed student, address indexed viewer, bool granted);
+    event AccessGranted(string credentialId, address indexed student, address indexed viewer, uint256 expiresAt);
+    event AccessRevoked(string credentialId, address indexed student, address indexed viewer);
+    event VerificationRecorded(
+        string credentialId,
+        address indexed verifier,
+        uint256 index,
+        VerificationStatus result
+    );
 
     // -------------------------------------------------------------------------
     // Modifiers
@@ -146,6 +170,11 @@ contract ScholarChain {
         if (!iss.exists || !iss.active || iss.category != IssuerCategory.Kampus) {
             revert OnlyActiveCampus();
         }
+        _;
+    }
+
+    modifier onlyActiveOrganizer() {
+        if (!_isActiveOrganizer(msg.sender)) revert OnlyActiveOrganizer();
         _;
     }
 
@@ -224,23 +253,17 @@ contract ScholarChain {
     // Portal Kampus — Verifikasi Identitas Mahasiswa
     // -------------------------------------------------------------------------
 
-    function verifyStudent(
-        address studentWallet,
-        string calldata nim,
-        string calldata program
-    ) external onlyActiveCampus {
+    function verifyStudent(address studentWallet) external onlyActiveCampus {
         if (studentWallet == address(0)) revert InvalidAddress();
-        if (bytes(nim).length == 0 || bytes(program).length == 0) revert EmptyInput();
+        if (students[studentWallet].verified) revert StudentAlreadyVerified();
 
         students[studentWallet] = StudentIdentity({
-            nim: nim,
-            program: program,
             verifiedBy: msg.sender,
             verifiedAt: block.timestamp,
             verified: true
         });
 
-        emit StudentVerified(studentWallet, msg.sender, nim, program);
+        emit StudentVerified(studentWallet, msg.sender);
     }
 
     function revokeStudentVerification(address studentWallet) external {
@@ -268,6 +291,7 @@ contract ScholarChain {
         if (studentWallet == address(0)) revert InvalidAddress();
         if (documentHash == bytes32(0)) revert EmptyInput();
         if (credentials[credentialId].exists) revert AlreadyExists();
+        if (hashRegistered[documentHash]) revert HashAlreadyRegistered();
 
         DataType storage dt = dataTypes[dataTypeId];
         if (!dt.exists) revert NotFound();
@@ -278,10 +302,8 @@ contract ScholarChain {
             revert CampusOnlyDataType();
         }
 
-        // Data khusus kampus mewajibkan identitas mahasiswa sudah diverifikasi kampus
-        if (dt.campusOnly && !students[studentWallet].verified) {
-            revert StudentNotVerified();
-        }
+        // Semua data hanya boleh diterbitkan untuk mahasiswa yang sudah diverifikasi kampus
+        if (!students[studentWallet].verified) revert StudentNotVerified();
 
         credentials[credentialId] = Credential({
             id: credentialId,
@@ -296,6 +318,7 @@ contract ScholarChain {
             exists: true
         });
 
+        hashRegistered[documentHash] = true;
         studentCredentialIds[studentWallet].push(credentialId);
         issuerCredentialIds[msg.sender].push(credentialId);
 
@@ -308,9 +331,7 @@ contract ScholarChain {
     ) external {
         Credential storage cred = credentials[credentialId];
         if (!cred.exists) revert NotFound();
-        if (msg.sender != cred.issuer && msg.sender != admin) {
-            revert OnlyCredentialIssuerOrAdmin();
-        }
+        if (msg.sender != cred.issuer) revert OnlyCredentialIssuer();
         if (cred.status == CredentialStatus.Dicabut) revert CredentialAlreadyRevoked();
 
         cred.status = CredentialStatus.Dicabut;
@@ -323,21 +344,33 @@ contract ScholarChain {
     // Portal Mahasiswa — Kontrol Izin Akses
     // -------------------------------------------------------------------------
 
-    function setCredentialAccess(
+    /// @notice Mahasiswa memberi izin ke penyelenggara sampai waktu tertentu (detik Unix).
+    ///         Memanggil ulang untuk penyelenggara yang sama akan mengganti batas waktunya.
+    function grantAccess(
         string calldata credentialId,
         address viewerWallet,
-        bool granted
+        uint256 expiresAt
     ) external {
         Credential storage cred = credentials[credentialId];
         if (!cred.exists) revert NotFound();
         if (cred.student != msg.sender) revert OnlyCredentialOwner();
-        if (viewerWallet == address(0)) revert InvalidAddress();
-        if (cred.status == CredentialStatus.Dicabut && granted) {
-            revert CredentialAlreadyRevoked();
-        }
+        if (cred.status == CredentialStatus.Dicabut) revert CredentialAlreadyRevoked();
+        if (!_isActiveOrganizer(viewerWallet)) revert OnlyActiveOrganizer();
+        if (expiresAt <= block.timestamp) revert InvalidExpiry();
 
-        accessPermissions[credentialId][viewerWallet] = granted;
-        emit AccessUpdated(credentialId, msg.sender, viewerWallet, granted);
+        accessExpiry[credentialId][viewerWallet] = expiresAt;
+        emit AccessGranted(credentialId, msg.sender, viewerWallet, expiresAt);
+    }
+
+    /// @notice Mahasiswa mencabut izin sebelum batas waktunya habis
+    function revokeAccess(string calldata credentialId, address viewerWallet) external {
+        Credential storage cred = credentials[credentialId];
+        if (!cred.exists) revert NotFound();
+        if (cred.student != msg.sender) revert OnlyCredentialOwner();
+        if (accessExpiry[credentialId][viewerWallet] == 0) revert AccessNotActive();
+
+        accessExpiry[credentialId][viewerWallet] = 0;
+        emit AccessRevoked(credentialId, msg.sender, viewerWallet);
     }
 
     // -------------------------------------------------------------------------
@@ -345,7 +378,36 @@ contract ScholarChain {
     // -------------------------------------------------------------------------
 
     /**
-     * @notice Memverifikasi keaslian dokumen dengan mencocokkan ID data dan hash SHA-256.
+     * @notice Penyelenggara memeriksa dokumen dan hasilnya dicatat permanen.
+     *         Wajib punya izin mahasiswa yang masih berlaku. Hasil dihitung oleh kontrak.
+     */
+    function recordVerification(
+        string calldata credentialId,
+        bytes32 candidateHash
+    ) external onlyActiveOrganizer returns (VerificationStatus result) {
+        if (!credentials[credentialId].exists) revert NotFound();
+        if (!hasAccess(credentialId, msg.sender)) revert AccessDenied();
+
+        result = _checkHash(credentialId, candidateHash);
+        verifications[credentialId].push(
+            Verification({
+                verifier: msg.sender,
+                checkedHash: candidateHash,
+                result: result,
+                verifiedAt: block.timestamp
+            })
+        );
+
+        emit VerificationRecorded(
+            credentialId,
+            msg.sender,
+            verifications[credentialId].length - 1,
+            result
+        );
+    }
+
+    /**
+     * @notice Cek cepat ID data dan hash SHA-256 tanpa mencatat hasilnya.
      * @param credentialId ID dokumen (mis. "SC-2026-0891")
      * @param candidateHash Hash SHA-256 file pendaftar (bytes32)
      * @return status Status hasil verifikasi (TIDAK_DITEMUKAN, VALID, TIDAK_COCOK, DICABUT)
@@ -367,32 +429,40 @@ contract ScholarChain {
         )
     {
         Credential storage cred = credentials[credentialId];
-        if (!cred.exists) {
-            return (VerificationStatus.TIDAK_DITEMUKAN, bytes32(0), address(0), 0);
-        }
-
-        if (cred.status == CredentialStatus.Dicabut) {
-            return (VerificationStatus.DICABUT, cred.documentHash, cred.issuer, cred.issuedAt);
-        }
-
-        if (candidateHash != cred.documentHash) {
-            return (VerificationStatus.TIDAK_COCOK, cred.documentHash, cred.issuer, cred.issuedAt);
-        }
-
-        return (VerificationStatus.VALID, cred.documentHash, cred.issuer, cred.issuedAt);
+        return (
+            _checkHash(credentialId, candidateHash),
+            cred.documentHash,
+            cred.issuer,
+            cred.issuedAt
+        );
     }
 
+    /// @notice Pemilik, penerbit, dan penyelenggara dengan izin yang masih berlaku
     function hasAccess(
         string calldata credentialId,
         address viewerWallet
-    ) external view returns (bool) {
+    ) public view returns (bool) {
         Credential storage cred = credentials[credentialId];
-        if (!cred.exists || cred.status == CredentialStatus.Dicabut) return false;
-        return (
-            viewerWallet == cred.student ||
-            viewerWallet == cred.issuer ||
-            accessPermissions[credentialId][viewerWallet]
-        );
+        if (!cred.exists) return false;
+        if (viewerWallet == cred.student || viewerWallet == cred.issuer) return true;
+        return
+            _isActiveOrganizer(viewerWallet) &&
+            block.timestamp <= accessExpiry[credentialId][viewerWallet];
+    }
+
+    /// @notice Batas waktu izin penyelenggara (0 = tidak ada izin)
+    function getAccessExpiry(
+        string calldata credentialId,
+        address viewerWallet
+    ) external view returns (uint256) {
+        return accessExpiry[credentialId][viewerWallet];
+    }
+
+    /// @notice Riwayat pemeriksaan sebuah data
+    function getVerifications(
+        string calldata credentialId
+    ) external view returns (Verification[] memory) {
+        return verifications[credentialId];
     }
 
     function getCredential(string calldata credentialId) external view returns (Credential memory) {
@@ -430,5 +500,26 @@ contract ScholarChain {
 
     function computeDataTypeId(string calldata name) external pure returns (bytes32) {
         return keccak256(abi.encodePacked(name));
+    }
+
+    // -------------------------------------------------------------------------
+    // Fungsi Internal
+    // -------------------------------------------------------------------------
+
+    function _isActiveOrganizer(address wallet) private view returns (bool) {
+        Issuer storage iss = issuers[wallet];
+        return iss.exists && iss.active && iss.category == IssuerCategory.Penyelenggara;
+    }
+
+    /// @dev Hash dicek lebih dulu: DICABUT hanya untuk dokumen yang memang asli
+    function _checkHash(
+        string calldata credentialId,
+        bytes32 candidateHash
+    ) private view returns (VerificationStatus) {
+        Credential storage cred = credentials[credentialId];
+        if (!cred.exists) return VerificationStatus.TIDAK_DITEMUKAN;
+        if (candidateHash != cred.documentHash) return VerificationStatus.TIDAK_COCOK;
+        if (cred.status == CredentialStatus.Dicabut) return VerificationStatus.DICABUT;
+        return VerificationStatus.VALID;
     }
 }

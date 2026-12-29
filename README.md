@@ -1,18 +1,70 @@
 # ScholarChain
 
-**ScholarChain** adalah aplikasi web MVP dompet data akademik terverifikasi berbasis blockchain yang memudahkan mahasiswa, kampus, penyelenggara beasiswa/lomba, dan admin mengelola serta memverifikasi keaslian dokumen akademik.
+**ScholarChain** adalah aplikasi web MVP dompet data akademik terverifikasi berbasis blockchain. Kampus dan penyelenggara menerbitkan data, mahasiswa mengatur siapa yang boleh memeriksanya, dan penyelenggara beasiswa memeriksa keasliannya lewat smart contract.
 
 ## Fitur Utama
 
-- **Portal Mahasiswa** — Ringkasan status verifikasi identitas, dompet dokumen resmi dengan filter status (`Berlaku`/`Dicabut`), salin hash, kontrol izin akses pihak ketiga, serta pengajuan lamaran beasiswa.
-- **Portal Kampus** — Verifikasi identitas mahasiswa, penerbitan data akademik dengan perhitungan hash **SHA-256** nyata di browser (Web Crypto API), riwayat penerbitan yang dapat dicari, dan pencabutan dokumen.
-- **Portal Penyelenggara** — Verifikasi keaslian dokumen pendaftar (`VALID`, `TIDAK_COCOK`, `DICABUT`, `TIDAK_DITEMUKAN`), penerbitan sertifikat lomba, dan peninjauan daftar pendaftar beasiswa.
-- **Portal Admin** — Pendaftaran penerbit resmi (Kampus/Penyelenggara), pengelolaan jenis data akademik, dan pengaturan status aktif/nonaktif entitas.
+- **Portal Mahasiswa**: profil, dompet data resmi, izin akses dengan batas waktu, riwayat pemeriksaan, dan pendaftaran beasiswa.
+- **Portal Kampus**: verifikasi identitas mahasiswa, penerbitan data (hash SHA-256 dihitung di browser), dan pencabutan data.
+- **Portal Penyelenggara**: daftar pendaftar, pembuatan beasiswa, pemeriksaan dokumen (`VALID`, `TIDAK_COCOK`, `DICABUT`) yang tercatat di blockchain, keputusan terima atau tolak pendaftar, dan penerbitan sertifikat.
+- **Portal Admin**: pendaftaran penerbit resmi dan jenis data, serta status aktifnya.
+
+## Menjalankan
+
+Butuh Node.js 22 atau lebih baru.
+
+```bash
+npm install
+npm start
+```
+
+Buka <http://localhost:3000>. `npm start` menjalankan blockchain lokal (Ganache, Chain ID 1337), server data, dan aplikasi web sekaligus. Kontrak dan data contoh dipasang otomatis saat pertama kali dijalankan.
+
+Portal yang terbuka mengikuti akun yang dipakai. Ada dua cara masuk:
+
+1. **Akun uji**: pilih akun dari daftar. Tidak perlu MetaMask.
+2. **MetaMask**: impor kunci akun uji dari `data/akun-uji.txt`, lalu klik **Hubungkan MetaMask**. Jaringan lokal ditambahkan otomatis.
+
+> Kunci akun uji diketahui umum. Jangan pernah mengirim aset asli ke akun-akun itu.
+
+Untuk mengulang dari awal, matikan aplikasi, hapus folder `data/chain`, lalu jalankan `npm start` lagi. Jika memakai MetaMask, hapus juga riwayat akunnya lewat **Settings → Advanced → Clear activity tab data**.
+
+## Pembagian Data
+
+| Tempat | Isi |
+| --- | --- |
+| Smart contract | Penerbit, status mahasiswa, hash dan judul dokumen, izin akses, hasil pemeriksaan |
+| Server (`server/`) | Profil, beasiswa, pendaftaran, dan dokumen terenkripsi AES-256-GCM |
+
+Masuk ke server memakai tanda tangan wallet, tanpa kata sandi dan tanpa biaya. Setiap kali dokumen diminta, server mengecek izinnya ke smart contract. Data server disimpan di `data/server`, termasuk `kunci.key`. Jika kunci itu hilang, dokumen tidak bisa dibuka lagi.
+
+## Skenario Demo
+
+Dokumen contoh ada di `public/contoh`. Masuk sebagai **Yayasan Teknologi Indonesia**, lalu periksa `SC-2026-0875`:
+
+| File | Hasil |
+| --- | --- |
+| `transkrip-rafi-asli.pdf` (IPK 2,90) | VALID |
+| `transkrip-rafi-diubah.pdf` (IPK 3,90) | TIDAK COCOK |
+| `transkrip-rafi-asli.pdf` setelah dicabut di Portal Kampus | DICABUT |
+
+## Perintah Lain
+
+| Perintah | Kegunaan |
+| --- | --- |
+| `npm test` | Semua uji |
+| `npm run test:contract` | Uji unit smart contract |
+| `npm run test:server` | Uji server data |
+| `npm run lint` | Cek tipe TypeScript |
+| `npm run build` | Build aplikasi web |
+
+## Batasan Saat Ini
+
+- Blockchain dan server hanya berjalan di satu komputer (localhost).
+- Kunci enkripsi disimpan di komputer yang sama dengan dokumennya. Untuk pemakaian nyata, kuncinya perlu dipisah.
+- Mencabut izin menutup akses di aplikasi, tetapi tidak menghapus dokumen yang sudah diunduh.
+- Hubungan antara wallet mahasiswa dan penyelenggara terlihat publik di blockchain.
 
 ## Teknologi
 
-- React 19 + TypeScript + Vite
-- Tailwind CSS v4
-- Web Crypto API (SHA-256)
-- Lucide Icons
-- Persistensi state lintas portal dengan `localStorage`
+React 19, TypeScript, Vite, Tailwind CSS v4, ethers.js v6, Solidity 0.8.28, Ganache, Express.

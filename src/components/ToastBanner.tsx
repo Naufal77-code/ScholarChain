@@ -45,7 +45,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
     <div
       role="status"
       aria-live="polite"
-      className={`border rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-opacity duration-150 ${style.container}`}
+      className={`sticky top-20 z-20 border rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-opacity duration-150 ${style.container}`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <Icon className={`w-[18px] h-[18px] shrink-0 ${style.iconClass}`} aria-hidden="true" />

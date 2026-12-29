@@ -7,7 +7,9 @@ import {
   Save,
   XCircle,
 } from 'lucide-react';
-import type { DataTypeDef, Issuer, ToastMessage } from '../types/scholarchain';
+import { isAddress } from 'ethers';
+import type { DataTypeDef, Issuer, Notify } from '../types/scholarchain';
+import { shortenHash } from '../utils/crypto';
 
 interface PortalAdminProps {
   issuers: Issuer[];
@@ -16,11 +18,12 @@ interface PortalAdminProps {
     name: string;
     wallet: string;
     category: 'Kampus' | 'Penyelenggara';
-  }) => void;
-  onAddDataType: (payload: { name: string; campusOnly: boolean }) => void;
-  onToggleIssuerActive: (id: string) => void;
-  onToggleDataTypeActive: (id: string) => void;
-  onNotify: (text: string, tone?: ToastMessage['tone']) => void;
+  }) => Promise<boolean>;
+  onAddDataType: (payload: { name: string; campusOnly: boolean }) => Promise<boolean>;
+  onSetIssuerActive: (wallet: string, active: boolean) => Promise<boolean>;
+  onSetDataTypeActive: (id: string, active: boolean) => Promise<boolean>;
+  onNotify: Notify;
+  sibuk: boolean;
 }
 
 type RegistryFilter = 'semua' | 'penerbit' | 'jenis';
@@ -30,9 +33,10 @@ export function PortalAdmin({
   dataTypes,
   onAddIssuer,
   onAddDataType,
-  onToggleIssuerActive,
-  onToggleDataTypeActive,
+  onSetIssuerActive,
+  onSetDataTypeActive,
   onNotify,
+  sibuk,
 }: PortalAdminProps) {
   // Form 1: Tambah Penerbit Resmi
   const [issuerName, setIssuerName] = useState('');
@@ -46,31 +50,35 @@ export function PortalAdmin({
   // Filter table
   const [filter, setFilter] = useState<RegistryFilter>('semua');
 
-  const handleIssuerSubmit = (e: FormEvent) => {
+  const handleIssuerSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!issuerName.trim() || !issuerWallet.trim()) {
       onNotify('Lengkapi nama institusi dan alamat wallet penerbit.', 'warning');
       return;
     }
-    onAddIssuer({
+    if (!isAddress(issuerWallet.trim())) {
+      onNotify('Alamat wallet harus 0x diikuti 40 karakter heksadesimal.', 'warning');
+      return;
+    }
+    const berhasil = await onAddIssuer({
       name: issuerName.trim(),
       wallet: issuerWallet.trim(),
       category: issuerCategory,
     });
+    if (!berhasil) return;
+    onNotify(`${issuerName.trim()} terdaftar sebagai penerbit resmi.`, 'success');
     setIssuerName('');
     setIssuerWallet('');
   };
 
-  const handleDataTypeSubmit = (e: FormEvent) => {
+  const handleDataTypeSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!dataTypeName.trim()) {
       onNotify('Masukkan nama jenis data terlebih dahulu.', 'warning');
       return;
     }
-    onAddDataType({
-      name: dataTypeName.trim(),
-      campusOnly,
-    });
+    if (!(await onAddDataType({ name: dataTypeName.trim(), campusOnly }))) return;
+    onNotify(`Jenis data ${dataTypeName.trim()} tersimpan.`, 'success');
     setDataTypeName('');
   };
 
@@ -89,12 +97,12 @@ export function PortalAdmin({
     if (filter === 'semua' || filter === 'penerbit') {
       issuers.forEach((iss) => {
         rows.push({
-          key: `iss-${iss.id}`,
+          key: `iss-${iss.wallet}`,
           kind: 'penerbit',
-          id: iss.id,
+          id: iss.wallet,
           name: iss.name,
           categoryLabel: `Penerbit (${iss.category})`,
-          ruleOrWallet: iss.wallet,
+          ruleOrWallet: shortenHash(iss.wallet),
           isMono: true,
           active: iss.active,
         });
@@ -165,7 +173,7 @@ export function PortalAdmin({
                 type="text"
                 value={issuerWallet}
                 onChange={(e) => setIssuerWallet(e.target.value)}
-                placeholder="0x9A21...44B0"
+                placeholder="0x..."
                 className="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-mono text-[13px] text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary"
               />
             </label>
@@ -189,6 +197,7 @@ export function PortalAdmin({
 
           <button
             type="submit"
+            disabled={sibuk}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-light-primary text-light-on-primary hover:bg-light-primary-container text-[14px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary min-h-[42px] cursor-pointer"
           >
             <PlusCircle className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
@@ -250,6 +259,7 @@ export function PortalAdmin({
 
           <button
             type="submit"
+            disabled={sibuk}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-light-primary text-light-on-primary hover:bg-light-primary-container text-[14px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary min-h-[42px] cursor-pointer"
           >
             <Save className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
@@ -370,12 +380,14 @@ export function PortalAdmin({
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <button
                         type="button"
+                        disabled={sibuk}
                         onClick={() =>
-                          row.kind === 'penerbit'
-                            ? onToggleIssuerActive(row.id)
-                            : onToggleDataTypeActive(row.id)
+                          void (row.kind === 'penerbit' ? onSetIssuerActive : onSetDataTypeActive)(
+                            row.id,
+                            !row.active
+                          )
                         }
-                        className={`inline-flex items-center px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors duration-150 cursor-pointer ${
+                        className={`inline-flex items-center px-3 py-1.5 rounded-lg disabled:opacity-60 text-[12px] font-semibold transition-colors duration-150 cursor-pointer ${
                           row.active
                             ? 'bg-light-error-container text-light-on-error-container hover:bg-light-error hover:text-light-on-error'
                             : 'bg-success-container text-on-success-container hover:bg-success hover:text-on-success'

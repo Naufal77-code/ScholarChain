@@ -9,11 +9,12 @@ import type { RoleId } from '../types/scholarchain';
 import { formatBlockNumber } from '../utils/crypto';
 
 interface SidebarProps {
-  currentRole: RoleId;
+  currentRole: RoleId | null;
   onSelectRole: (role: RoleId) => void;
-  blockNumber: number;
-  walletConnected: boolean;
-  onResetState: () => void;
+  chainId: number | null;
+  blockNumber: number | null;
+  terhubung: boolean;
+  onReload: () => void;
 }
 
 const NAV_ITEMS: { id: RoleId; label: string; icon: typeof Wallet }[] = [
@@ -26,25 +27,26 @@ const NAV_ITEMS: { id: RoleId; label: string; icon: typeof Wallet }[] = [
 export function Sidebar({
   currentRole,
   onSelectRole,
+  chainId,
   blockNumber,
-  walletConnected,
-  onResetState,
+  terhubung,
+  onReload,
 }: SidebarProps) {
   return (
     <aside className="w-full lg:w-72 shrink-0 bg-light-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant p-4 flex flex-col justify-between gap-6 lg:min-h-[calc(100vh-4rem)] lg:sticky lg:top-16 lg:self-start">
       <div className="flex flex-col gap-3">
         <div className="px-2 pt-1 flex items-center justify-between gap-2">
           <p className="text-[12px] font-semibold text-light-on-surface-variant tracking-wide">
-            Simulasi Peran MVP
+            Portal
           </p>
           <button
             type="button"
-            onClick={onResetState}
-            title="Kembalikan data simulasi awal"
+            onClick={onReload}
+            title="Baca ulang data dari blockchain"
             className="lg:hidden inline-flex items-center gap-1 text-[12px] font-medium text-light-on-surface-variant hover:text-light-primary transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Reset</span>
+            <span>Muat ulang</span>
           </button>
         </div>
 
@@ -76,33 +78,33 @@ export function Sidebar({
         </nav>
       </div>
 
-      {/* Network Info & Reset Footer (Desktop) */}
+      {/* Info Jaringan (Desktop) */}
       <div className="hidden lg:flex flex-col gap-3">
         <div className="flex flex-col gap-1.5 bg-light-surface-container-low border border-light-outline-variant rounded-xl p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-light-on-surface">
-              {walletConnected ? 'Jaringan Aktif' : 'Wallet Terputus'}
+              Blockchain Lokal
             </span>
             <span
               className={`text-[12px] font-semibold ${
-                walletConnected ? 'text-success' : 'text-light-error'
+                terhubung ? 'text-success' : 'text-light-error'
               }`}
             >
-              {walletConnected ? 'Terhubung' : 'Offline'}
+              {terhubung ? 'Terhubung' : 'Offline'}
             </span>
           </div>
           <p className="font-mono text-[12px] text-light-on-surface-variant tabular-nums">
-            Chain ID: 80002 · Blok #{formatBlockNumber(blockNumber)}
+            Chain ID: {chainId ?? '-'} · Blok #{blockNumber === null ? '-' : formatBlockNumber(blockNumber)}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={onResetState}
+          onClick={onReload}
           className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-light-outline-variant text-[12px] font-semibold text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container-low transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Reset Data Simulasi</span>
+          <span>Muat Ulang Data</span>
         </button>
       </div>
     </aside>

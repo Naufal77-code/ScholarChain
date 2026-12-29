@@ -2,68 +2,48 @@ export type RoleId = 'mahasiswa' | 'kampus' | 'penyelenggara' | 'admin';
 
 export type CredentialStatus = 'Berlaku' | 'Dicabut';
 
-export type VerificationStatus = 'VALID' | 'TIDAK_COCOK' | 'DICABUT' | 'TIDAK_DITEMUKAN';
+export type VerificationStatus = 'TIDAK_DITEMUKAN' | 'VALID' | 'TIDAK_COCOK' | 'DICABUT';
 
-export interface RoleConfig {
-  id: RoleId;
-  label: string;
-  navLabel: string;
+export type IssuerCategory = 'Kampus' | 'Penyelenggara';
+
+// ---------- Data dari blockchain ----------
+
+export interface AccessGrant {
   wallet: string;
+  name: string;
+  /** Batas waktu izin dalam detik Unix */
+  expiresAt: number;
 }
 
-export interface Student {
-  id: string;
-  name: string;
-  institution: string;
-  program: string;
-  nim: string;
-  wallet: string;
-  verified: boolean;
-  verifiedDate?: string;
+export interface VerificationRecord {
+  verifier: string;
+  verifierName: string;
+  checkedHash: string;
+  result: VerificationStatus;
+  verifiedAt: number;
 }
 
 export interface Credential {
   id: string;
-  studentId: string;
+  studentWallet: string;
   studentName: string;
   title: string;
   type: string;
   issuer: string;
-  issuerCategory: 'Kampus' | 'Penyelenggara';
+  issuerWallet: string;
+  issuerCategory: IssuerCategory;
   hashFull: string;
-  fileName?: string;
-  issuedDate: string;
+  issuedAt: number;
   status: CredentialStatus;
-  note?: string;
-  accessGranted: boolean;
-  grantedCount: number;
-}
-
-export interface Scholarship {
-  id: string;
-  title: string;
-  level: string;
-  organizer: string;
-  requirement: string;
-  deadline: string;
-  preferredCredentialId: string;
-  applied: boolean;
-}
-
-export interface Application {
-  id: string;
-  applicantName: string;
-  scholarshipId: string;
-  scholarshipTitle: string;
-  credentialId: string;
-  submittedDate: string;
+  note: string;
+  grants: AccessGrant[];
+  verifications: VerificationRecord[];
 }
 
 export interface Issuer {
-  id: string;
-  name: string;
-  category: 'Kampus' | 'Penyelenggara';
   wallet: string;
+  name: string;
+  category: IssuerCategory;
   active: boolean;
 }
 
@@ -74,14 +54,80 @@ export interface DataTypeDef {
   active: boolean;
 }
 
-export interface VerificationResult {
-  status: VerificationStatus;
-  credentialId: string;
-  onChainHash: string;
-  checkedHash?: string;
-  description: string;
-  issuer?: string;
-  title?: string;
+export interface ChainState {
+  admin: string;
+  blockNumber: number;
+  issuers: Issuer[];
+  dataTypes: DataTypeDef[];
+  credentials: Credential[];
+  /** Wallet mahasiswa (huruf kecil) => waktu diverifikasi. Hanya berisi yang terverifikasi. */
+  verifiedAt: Record<string, number>;
+}
+
+// ---------- Data di luar blockchain ----------
+
+export interface StudentProfile {
+  wallet: string;
+  name: string;
+  institution: string;
+  program: string;
+  nim: string;
+}
+
+export interface Student extends StudentProfile {
+  verified: boolean;
+  verifiedAt?: number;
+}
+
+export interface Scholarship {
+  id: string;
+  title: string;
+  level: string;
+  organizerWallet: string;
+  requiredTypes: string[];
+  /** Hari terakhir pendaftaran, format YYYY-MM-DD */
+  deadline: string;
+}
+
+export type ApplicationStatus = 'Diproses' | 'Diterima' | 'Ditolak';
+
+export interface Application {
+  id: string;
+  applicantWallet: string;
+  scholarshipId: string;
+  credentialIds: string[];
+  submittedAt: number;
+  /** Kosong berarti masih diproses */
+  status?: ApplicationStatus;
+}
+
+export interface OffchainState {
+  profiles: StudentProfile[];
+  scholarships: Scholarship[];
+  applications: Application[];
+  /** ID data yang dokumennya sudah tersimpan di server */
+  dokumen: string[];
+}
+
+// ---------- Koneksi & tampilan ----------
+
+export interface TestAccount {
+  nama: string;
+  peran: RoleId;
+  address: string;
+}
+
+export interface Deployment {
+  id: string;
+  chainId: number;
+  rpcUrl: string;
+  address: string;
+  akunUji: TestAccount[];
+}
+
+export interface WalletConnection {
+  mode: 'metamask' | 'uji';
+  address: string;
 }
 
 export interface ToastMessage {
@@ -90,12 +136,4 @@ export interface ToastMessage {
   tone: 'info' | 'success' | 'warning' | 'error';
 }
 
-export interface ScholarChainState {
-  blockNumber: number;
-  students: Student[];
-  credentials: Credential[];
-  scholarships: Scholarship[];
-  applications: Application[];
-  issuers: Issuer[];
-  dataTypes: DataTypeDef[];
-}
+export type Notify = (text: string, tone?: ToastMessage['tone']) => void;
