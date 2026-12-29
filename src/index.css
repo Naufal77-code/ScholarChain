@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  /* Semantic status palette */
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #78350F;
+
+  /* Core brand & institutional surface tokens from Stitch */
+  --color-light-primary: #00326A;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #1B4988;
+  --color-light-on-primary-container: #FFFFFF;
+  --color-light-primary-tint: #E8F0FE;
+  --color-light-on-primary-tint: #00326A;
+
+  --color-light-secondary: #515F79;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #D2E0FF;
+  --color-light-on-secondary-container: #1B3155;
+
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+
+  --color-light-background: #F9F9FF;
+  --color-light-on-background: #1A1C20;
+  --color-light-surface: #F9F9FF;
+  --color-light-surface-dim: #DAD9DF;
+  --color-light-surface-bright: #FFFFFF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F3F3F9;
+  --color-light-surface-container: #EEEDF3;
+  --color-light-surface-container-high: #E8E7EE;
+  --color-light-surface-container-highest: #E2E2E8;
+  --color-light-on-surface: #1A1C20;
+  --color-light-surface-variant: #DFE2EE;
+  --color-light-on-surface-variant: #434750;
+  --color-light-outline: #737781;
+  --color-light-outline-variant: #C3C6D2;
+  --color-light-inverse-surface: #2F3035;
+  --color-light-inverse-on-surface: #F0F0F6;
+
+  /* Font families */
+  --font-display: "Wix Madefor Display", system-ui, sans-serif;
+  --font-headline: "Wix Madefor Display", system-ui, sans-serif;
+  --font-title: "Wix Madefor Display", system-ui, sans-serif;
+  --font-body: "Instrument Sans", system-ui, sans-serif;
+  --font-label: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii matching Stitch */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Motion */
+  --ease-state: ease-out;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    scroll-behavior: smooth;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    font-family: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
