@@ -1,12 +1,3 @@
-export const POLYGON_AMOY_NETWORK = {
-  chainId: 80002,
-  chainIdHex: '0x13882',
-  name: 'Polygon Amoy Testnet',
-  rpcUrl: 'https://rpc-amoy.polygon.technology',
-  explorerUrl: 'https://amoy.polygonscan.com',
-  currencySymbol: 'POL',
-} as const;
-
 /**
  * Human-readable ABI untuk contracts/ScholarChain.sol (kompatibel dengan ethers.js v6).
  */

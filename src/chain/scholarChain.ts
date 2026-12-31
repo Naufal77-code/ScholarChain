@@ -13,6 +13,8 @@ import type {
   DataTypeDef,
   Deployment,
   Issuer,
+  StatusTransaksi,
+  Transaksi,
   VerificationStatus,
   WalletConnection,
 } from '../types/scholarchain';
@@ -46,6 +48,8 @@ export function statusVerifikasi(nilai: bigint | number): VerificationStatus {
 export class ScholarChainClient {
   readonly provider: JsonRpcProvider;
   private readonly kontrak: Contract;
+  private readonly transaksi = new Map<string, Transaksi>();
+  private blokTerbaca = -1;
 
   constructor(readonly deployment: Deployment) {
     this.provider = new JsonRpcProvider(deployment.rpcUrl, deployment.chainId, {
@@ -144,6 +148,57 @@ export class ScholarChainClient {
     return { admin, blockNumber, issuers, dataTypes, credentials, verifiedAt };
   }
 
+  /** Semua transaksi ke kontrak, terbaru di atas. Hanya blok baru yang dibaca. */
+  async riwayat(): Promise<Transaksi[]> {
+    const sampai = await this.blockNumber();
+    if (sampai < this.blokTerbaca) {
+      // Data blockchain lokal dikembalikan ke cadangan lama
+      this.transaksi.clear();
+      this.blokTerbaca = -1;
+    }
+    if (sampai > this.blokTerbaca) {
+      const logs = await this.provider.getLogs({
+        address: this.deployment.address,
+        fromBlock: this.blokTerbaca + 1,
+        toBlock: sampai,
+      });
+      const hashBaru = [...new Set(logs.map((l) => l.transactionHash))];
+      const baru = await Promise.all(hashBaru.map((hash) => this.bacaTransaksi(hash)));
+      for (const t of baru) this.transaksi.set(t.hash, t);
+      this.blokTerbaca = Math.max(this.blokTerbaca, sampai);
+    }
+    return [...this.transaksi.values()].sort((a, b) => b.blok - a.blok);
+  }
+
+  private async bacaTransaksi(hash: string): Promise<Transaksi> {
+    const [tx, struk] = await Promise.all([
+      this.provider.getTransaction(hash),
+      this.provider.getTransactionReceipt(hash),
+    ]);
+    if (!tx || !struk) throw new Error('Transaksi tidak ditemukan.');
+    const blok = await this.provider.getBlock(struk.blockNumber);
+    const panggilan = tx.to ? this.kontrak.interface.parseTransaction(tx) : null;
+    return {
+      hash,
+      blok: struk.blockNumber,
+      hashBlok: struk.blockHash,
+      waktu: blok?.timestamp ?? 0,
+      dari: struk.from,
+      gas: Number(struk.gasUsed),
+      berhasil: struk.status === 1,
+      fungsi: panggilan?.name ?? 'constructor',
+      isian: Object.fromEntries(
+        panggilan?.fragment.inputs.map((input, i) => [input.name, String(panggilan.args[i])]) ?? []
+      ),
+      event: struk.logs.flatMap((log) => this.kontrak.interface.parseLog(log)?.name ?? []),
+    };
+  }
+
+  /** Bertanya ke kontrak tanpa membuat transaksi. */
+  async cekHash(credentialId: string, hash: string): Promise<VerificationStatus> {
+    return statusVerifikasi((await this.kontrak.verifyCredential(credentialId, hash)).status);
+  }
+
   private async signer(koneksi: WalletConnection): Promise<Signer> {
     if (koneksi.mode === 'uji') return this.provider.getSigner(koneksi.address);
     const metamask = getMetaMask();
@@ -174,22 +229,35 @@ export class ScholarChainClient {
   async kirim(
     koneksi: WalletConnection,
     fungsi: string,
-    ...args: unknown[]
+    args: unknown[],
+    padaTahap: (status: StatusTransaksi) => void
   ): Promise<ContractTransactionReceipt> {
+    padaTahap({ tahap: 'persetujuan', fungsi, mode: koneksi.mode });
     // Dicoba dulu tanpa transaksi supaya alasan penolakan kontrak terbaca jelas
     await this.kontrak[fungsi].staticCall(...args, { from: koneksi.address });
     const signer = await this.signer(koneksi);
     const tx = await (this.kontrak.connect(signer) as Contract)[fungsi](...args);
-    return tx.wait();
+    padaTahap({ tahap: 'menunggu', fungsi, mode: koneksi.mode, hash: tx.hash });
+    const struk = await tx.wait();
+    padaTahap({
+      tahap: 'tercatat',
+      fungsi,
+      mode: koneksi.mode,
+      hash: tx.hash,
+      blok: struk.blockNumber,
+      gas: Number(struk.gasUsed),
+    });
+    return struk;
   }
 
   /** Mencatat pemeriksaan dan mengembalikan hasil yang dihitung kontrak. */
   async catatVerifikasi(
     koneksi: WalletConnection,
     credentialId: string,
-    hash: string
+    hash: string,
+    padaTahap: (status: StatusTransaksi) => void
   ): Promise<VerificationStatus> {
-    const struk = await this.kirim(koneksi, 'recordVerification', credentialId, hash);
+    const struk = await this.kirim(koneksi, 'recordVerification', [credentialId, hash], padaTahap);
     for (const log of struk.logs) {
       const event = this.kontrak.interface.parseLog(log);
       if (event?.name === 'VerificationRecorded') return statusVerifikasi(event.args.result);

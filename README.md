@@ -2,12 +2,32 @@
 
 **ScholarChain** adalah aplikasi web MVP dompet data akademik terverifikasi berbasis blockchain. Kampus dan penyelenggara menerbitkan data, mahasiswa mengatur siapa yang boleh memeriksanya, dan penyelenggara beasiswa memeriksa keasliannya lewat smart contract.
 
+![Halaman depan ScholarChain: transkrip asli VALID, transkrip yang diubah TIDAK COCOK](docs/gambar/beranda.png)
+
+| Data milik mahasiswa | Pendaftar beasiswa |
+| --- | --- |
+| ![Rincian transkrip di dompet data mahasiswa](docs/gambar/mahasiswa-data.png) | ![Rincian pendaftar di halaman penyelenggara](docs/gambar/penyelenggara-pendaftar.png) |
+
+![Daftar transaksi yang dibaca dari blockchain](docs/gambar/transaksi.png)
+
 ## Fitur Utama
 
 - **Portal Mahasiswa**: profil, dompet data resmi, izin akses dengan batas waktu, riwayat pemeriksaan, dan pendaftaran beasiswa.
 - **Portal Kampus**: verifikasi identitas mahasiswa, penerbitan data (hash SHA-256 dihitung di browser), dan pencabutan data.
 - **Portal Penyelenggara**: daftar pendaftar, pembuatan beasiswa, pemeriksaan dokumen (`VALID`, `TIDAK_COCOK`, `DICABUT`) yang tercatat di blockchain, keputusan terima atau tolak pendaftar, dan penerbitan sertifikat.
 - **Portal Admin**: pendaftaran penerbit resmi dan jenis data, serta status aktifnya.
+
+## Halaman
+
+| Bagian | Alamat |
+| --- | --- |
+| Publik | `/`, `/cara-kerja`, `/transaksi`, `/transaksi/:hash`, `/masuk` |
+| Mahasiswa | `/mahasiswa`, lalu `profil`, `data`, `data/:id`, `beasiswa`, `beasiswa/:id`, `pendaftaran`, `izin` |
+| Kampus | `/kampus`, lalu `mahasiswa`, `mahasiswa/:wallet`, `terbitkan`, `data`, `data/:id` |
+| Penyelenggara | `/penyelenggara`, lalu `beasiswa`, `beasiswa/baru`, `pendaftar`, `pendaftar/:id`, `periksa`, `terbitkan`, `data`, `data/:id` |
+| Admin | `/admin`, lalu `penerbit`, `penerbit/baru`, `penerbit/:wallet`, `jenis-data` |
+
+Setiap transaksi menampilkan tahapnya sampai masuk blok, lalu buktinya bisa dibuka di `/transaksi/:hash`. Arah desain ada di `DESIGN.md`.
 
 ## Menjalankan
 

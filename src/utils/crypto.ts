@@ -17,6 +17,17 @@ export function formatTanggal(detikUnix: number): string {
   });
 }
 
+/** Contoh: 29 Des 2026, 14.05 */
+export function formatWaktu(detikUnix: number): string {
+  return new Date(detikUnix * 1000).toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 /** Akhir hari (waktu lokal) dari tanggal YYYY-MM-DD, dalam detik Unix */
 export function akhirHari(tanggal: string): number {
   return Math.floor(new Date(`${tanggal}T23:59:59`).getTime() / 1000);

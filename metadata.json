@@ -1,6 +1,0 @@
-{
-  "name": "ScholarChain",
-  "description": "Dompet data akademik terverifikasi berbasis blockchain dengan simulasi peran Mahasiswa, Kampus, Penyelenggara, dan Admin.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

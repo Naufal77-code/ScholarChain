@@ -64,6 +64,27 @@ export interface ChainState {
   verifiedAt: Record<string, number>;
 }
 
+/** Satu transaksi ke smart contract yang sudah masuk blok. */
+export interface Transaksi {
+  hash: string;
+  blok: number;
+  hashBlok: string;
+  waktu: number;
+  dari: string;
+  gas: number;
+  berhasil: boolean;
+  fungsi: string;
+  isian: Record<string, string>;
+  event: string[];
+}
+
+/** Perjalanan transaksi yang sedang dikirim. */
+export type StatusTransaksi = { fungsi: string; mode: 'metamask' | 'uji' } & (
+  | { tahap: 'persetujuan' }
+  | { tahap: 'menunggu'; hash: string }
+  | { tahap: 'tercatat'; hash: string; blok: number; gas: number }
+);
+
 // ---------- Data di luar blockchain ----------
 
 export interface StudentProfile {

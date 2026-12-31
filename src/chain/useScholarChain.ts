@@ -4,6 +4,8 @@ import type {
   Deployment,
   Notify,
   RoleId,
+  StatusTransaksi,
+  Transaksi,
   VerificationStatus,
   WalletConnection,
 } from '../types/scholarchain';
@@ -33,6 +35,8 @@ export function useScholarChain(wallets: string[], notify: Notify) {
   const [gagal, setGagal] = useState(false);
   const [koneksi, setKoneksi] = useState<WalletConnection | null>(koneksiTersimpan);
   const [sibuk, setSibuk] = useState(false);
+  const [riwayat, setRiwayat] = useState<Transaksi[]>([]);
+  const [transaksi, setTransaksi] = useState<StatusTransaksi | null>(null);
 
   const walletsRef = useRef(wallets);
   walletsRef.current = wallets;
@@ -43,9 +47,10 @@ export function useScholarChain(wallets: string[], notify: Notify) {
   const muatUlang = useCallback(async () => {
     if (!client) return;
     try {
-      const data = await client.load(walletsRef.current);
+      const [data, daftar] = await Promise.all([client.load(walletsRef.current), client.riwayat()]);
       blokRef.current = data.blockNumber;
       setChain(data);
+      setRiwayat(daftar);
       setGagal(false);
     } catch {
       setGagal(true);
@@ -122,6 +127,7 @@ export function useScholarChain(wallets: string[], notify: Notify) {
       try {
         return await aksi(client, koneksi);
       } catch (error) {
+        setTransaksi(null);
         notify(pesanError(error), 'error');
         return null;
       } finally {
@@ -134,7 +140,7 @@ export function useScholarChain(wallets: string[], notify: Notify) {
 
   const kirim = useCallback(
     async (fungsi: string, ...args: unknown[]) =>
-      (await jalankan((c, k) => c.kirim(k, fungsi, ...args))) !== null,
+      (await jalankan((c, k) => c.kirim(k, fungsi, args, setTransaksi))) !== null,
     [jalankan]
   );
 
@@ -145,11 +151,17 @@ export function useScholarChain(wallets: string[], notify: Notify) {
 
   const catatVerifikasi = useCallback(
     (credentialId: string, hash: string): Promise<VerificationStatus | null> =>
-      jalankan((c, k) => c.catatVerifikasi(k, credentialId, hash)),
+      jalankan((c, k) => c.catatVerifikasi(k, credentialId, hash, setTransaksi)),
     [jalankan]
   );
 
+  const tutupTransaksi = useCallback(() => setTransaksi(null), []);
+
   return {
+    client,
+    riwayat,
+    transaksi,
+    tutupTransaksi,
     deployment,
     chain,
     gagal,
